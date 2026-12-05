@@ -58,3 +58,24 @@ self.addEventListener('fetch', e => {
     }).catch(() => { clearTimeout(t); if (!done) fromCache().then(r => { done = true; resolve(r || Response.error()); }); });
   }));
 });
+
+/* push notifications: data messages from Firebase Cloud Messaging, sent by the nasan-app-api Worker
+   (order ready, price sent, payment received, back in stock, offers). Tapping one opens that screen. */
+self.addEventListener('push', e => {
+  let d = {};
+  try { const j = e.data ? e.data.json() : {}; d = (j && (j.data || j.notification)) || j || {}; } catch (x) { try { d = { body: e.data ? e.data.text() : '' }; } catch (y) {} }
+  const link = /^https:\/\/app\.nasan\.company\//.test(String(d.link || '')) ? String(d.link) : 'https://app.nasan.company/';
+  const tag = String(d.tag || 'nasan').slice(0, 60);
+  e.waitUntil(self.registration.showNotification(String(d.title || 'nasan').slice(0, 120), {
+    body: String(d.body || '').slice(0, 400), icon: 'icon-192.png', badge: 'icon-192.png', tag, renotify: true, data: { link },
+  }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const link = (e.notification.data && e.notification.data.link) || 'https://app.nasan.company/';
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    const w = list.find(c => { try { return new URL(c.url).origin === location.origin; } catch (x) { return false; } });
+    if (!w) return self.clients.openWindow(link);
+    return w.focus().then(f => (f || w).navigate(link)).catch(() => self.clients.openWindow(link));
+  }));
+});
